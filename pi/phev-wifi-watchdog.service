@@ -1,0 +1,7 @@
+[Unit]
+Description=Keep the WiFi link to the Outlander PHEV alive
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/phev-wifi-watchdog

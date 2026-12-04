@@ -2,3 +2,4 @@
 Dockerfile text eol=lf
 *.sh text eol=lf
 docker/** text eol=lf
+pi/** text eol=lf

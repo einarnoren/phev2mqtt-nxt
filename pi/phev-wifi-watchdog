@@ -1,0 +1,69 @@
+#!/bin/bash
+# phev-wifi-watchdog: keeps the Raspberry Pi's WiFi link to the car alive.
+#
+# Run every 2 minutes by phev-wifi-watchdog.timer. When the car's network
+# (REMOTExxxxxx) is in range but the Pi is not connected to it, or the car
+# does not answer, it steps up:
+#   1-3: clear wpa_supplicant's back-off for the car's network, so it tries
+#        again now instead of waiting minutes after repeated failures
+#   4-6: wpa_cli reconfigure (re-reads the WiFi config)
+#   7:   restart the interface (ifdown/ifup), then start over
+# When the car is away (its network not in range), it does nothing.
+# Only the car's WiFi interface is touched; eth0 and Tailscale are not.
+# Log: journalctl -t phev-wifi-watchdog
+
+IFACE=${IFACE:-wlan0}
+SSID_PREFIX=${SSID_PREFIX:-REMOTE}
+CAR_IP=${CAR_IP:-192.168.8.46}
+STATE=${STATE:-/run/phev-wifi-watchdog.count}
+
+log() { logger -t phev-wifi-watchdog "$*"; }
+wpa() { wpa_cli -i "$IFACE" "$@" >/dev/null 2>&1; }
+
+# wpa_supplicant's network id for the car (DietPi WiFi slot).
+net_id=$(wpa_cli -i "$IFACE" list_networks 2>/dev/null |
+	awk -F'\t' -v p="$SSID_PREFIX" 'NR > 1 && index($2, p) == 1 { print $1; exit }')
+if [ -z "$net_id" ]; then
+	log "no $SSID_PREFIX* network configured for $IFACE, nothing to do"
+	exit 0
+fi
+
+fails=$(cat "$STATE" 2>/dev/null || echo 0)
+connected=no
+iw dev "$IFACE" link 2>/dev/null | grep -q '^Connected' && connected=yes
+
+if [ "$connected" = yes ] && ping -c 1 -W 2 -I "$IFACE" "$CAR_IP" >/dev/null 2>&1; then
+	[ "$fails" != 0 ] && log "car reachable again"
+	echo 0 >"$STATE"
+	exit 0
+fi
+
+# Is the car in range? wpa_supplicant's own scan results, no extra scan.
+if ! wpa_cli -i "$IFACE" scan_results 2>/dev/null | awk -F'\t' -v p="$SSID_PREFIX" 'index($5, p) == 1 { f = 1 } END { exit !f }'; then
+	[ "$fails" != 0 ] && log "car's network not in range, waiting"
+	echo 0 >"$STATE"
+	exit 0
+fi
+
+fails=$((fails + 1))
+echo "$fails" >"$STATE"
+
+if [ "$connected" = yes ]; then
+	log "connected but $CAR_IP does not answer (try $fails): reassociating"
+	wpa reassociate
+elif [ "$fails" -le 3 ]; then
+	log "car in range but not connected (try $fails): clearing back-off"
+	wpa disable_network "$net_id"
+	wpa enable_network "$net_id"
+	wpa reassociate
+elif [ "$fails" -le 6 ]; then
+	log "still not connected (try $fails): reconfiguring wpa_supplicant"
+	wpa reconfigure
+else
+	log "still not connected (try $fails): restarting $IFACE"
+	ifdown --force "$IFACE" >/dev/null 2>&1
+	ip addr flush dev "$IFACE" 2>/dev/null
+	ifup "$IFACE" >/dev/null 2>&1
+	echo 0 >"$STATE"
+fi
+exit 0
