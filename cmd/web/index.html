@@ -271,7 +271,7 @@ function remaining(min, since) {
   const hours = h ? h + " h" + (r ? " " + r + " min" : "") + " · " : "";
   const done = new Date((since ? new Date(since) : new Date()).getTime() + m * 60000)
     .toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  return { main: m + " min", sub: hours + "done " + done };
+  return { main: m + " min", detail: hours + "done " + done };
 }
 
 // The status tiles, in groups. Values that only some setups publish
@@ -366,8 +366,8 @@ function render(st) {
       const b = document.createElement("div"); b.className = "v";
       b.textContent = v === undefined ? "–" : typeof v === "object" ? v.main : v;
       t.append(a, b);
-      if (v && v.sub) {
-        const c = document.createElement("div"); c.className = "sub"; c.textContent = v.sub;
+      if (v && typeof v === "object" && v.detail) {
+        const c = document.createElement("div"); c.className = "sub"; c.textContent = v.detail;
         t.append(c);
       }
       return t;
