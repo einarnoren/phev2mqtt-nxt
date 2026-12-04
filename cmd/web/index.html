@@ -89,6 +89,12 @@ input, select {
 #log .warning { color: var(--warn); } #log .error, #log .fatal, #log .panic { color: var(--bad); }
 #log .debug, #log .trace { color: var(--muted); }
 #log.errors-only > :not(.error):not(.fatal):not(.panic) { display: none; }
+#raw summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; }
+#raw summary h2 { margin: 0; }
+#raw table { width: 100%; border-collapse: collapse; margin-top: 10px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+#raw th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding: 4px 8px; }
+#raw td { border-bottom: 1px solid var(--line); padding: 4px 8px; vertical-align: top; overflow-wrap: anywhere; }
+#raw td.changed { color: var(--accent); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -180,9 +186,21 @@ input, select {
   </div>
 
   <section>
+    <details id="raw">
+      <summary><h2>Raw registers</h2><span class="muted">what the car sends, byte by byte; blue = changed in the last minute</span></summary>
+      <table>
+        <thead><tr><th>Register</th><th>Bytes</th><th>Value (hex)</th><th>Changed</th></tr></thead>
+        <tbody id="raw-rows"></tbody>
+      </table>
+    </details>
+  </section>
+
+  <section>
     <div class="row">
       <h2 style="margin:0">Log</h2>
-      <label class="check" style="margin-left:auto"><input type="checkbox" id="errors-only"> Errors only</label>
+      <label class="check" style="margin-left:auto" title="info is normal; debug and trace show more, until phev2mqtt restarts">Level
+        <select id="log-level"><option>info</option><option>debug</option><option>trace</option></select></label>
+      <label class="check"><input type="checkbox" id="errors-only"> Errors only</label>
       <label class="check"><input type="checkbox" id="autoscroll" checked> Follow</label>
       <button id="log-clear" type="button">Clear</button>
     </div>
@@ -342,6 +360,36 @@ function renderCommandResult(st) {
   box.querySelector(".what").textContent = what;
 }
 
+// renderRaw lists every register the car has sent, as hex bytes, and marks
+// those whose value changed within the last minute (useful for decoding).
+const rawSeen = {};
+function renderRaw(st) {
+  const now = Date.now();
+  const regs = Object.keys(st.values).filter((k) => k.startsWith("/register/")).sort();
+  for (const k of regs) {
+    const val = st.values[k], seen = rawSeen[k];
+    if (!seen) rawSeen[k] = { val, changed: 0 };
+    else if (seen.val !== val) { seen.val = val; seen.changed = now; }
+  }
+  const details = $("raw");
+  if (!details.open) return;
+  $("raw-rows").replaceChildren(...regs.map((k) => {
+    const val = st.values[k], changed = rawSeen[k].changed;
+    const tr = document.createElement("tr");
+    const cells = [k.slice("/register/".length), String(val.length / 2),
+      (val.match(/../g) || []).join(" "), changed ? ago(new Date(changed).toISOString()) : ""];
+    cells.forEach((text, i) => {
+      const td = document.createElement("td");
+      td.textContent = text;
+      if (i === 2 && changed && now - changed < 60000) td.className = "changed";
+      tr.append(td);
+    });
+    return tr;
+  }));
+}
+
+$("raw").addEventListener("toggle", () => { if (state) renderRaw(state); });
+
 function render(st) {
   state = st;
   $("version").textContent = st.version;
@@ -375,6 +423,9 @@ function render(st) {
     return [h, g];
   }));
   renderCommandResult(st);
+  renderRaw(st);
+  const lv = $("log-level");
+  if (st.log_level && document.activeElement !== lv) lv.value = st.log_level;
 
   for (const b of document.querySelectorAll("button[data-car]")) b.disabled = !st.car_connected;
   const tc = $("toggle-connection");
@@ -393,6 +444,14 @@ for (const b of document.querySelectorAll("button[data-cmd]")) {
     }
   });
 }
+
+$("log-level").addEventListener("change", async (ev) => {
+  try {
+    await api("/api/command", { command: "log_level", value: ev.target.value });
+  } catch (e) {
+    say("cmd-msg", e.message, false);
+  }
+});
 
 // Asks for a second click instead of confirm(), which may be blocked.
 let restartArmed;

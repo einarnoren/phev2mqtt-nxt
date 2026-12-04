@@ -158,6 +158,8 @@ type webState struct {
 	ClimateGuard bool `json:"climate_guard"`
 	// extra_commands is on: show its buttons and their last result.
 	ExtraCommands bool `json:"extra_commands"`
+	// The current log level, which the web interface can change.
+	LogLevel string `json:"log_level"`
 }
 
 func (ws *webServer) currentState() webState {
@@ -169,6 +171,7 @@ func (ws *webServer) currentState() webState {
 		Build:         Version,
 		ClimateGuard:  ws.m.climateGuard,
 		ExtraCommands: ws.m.extraCommands,
+		LogLevel:      log.GetLevel().String(),
 	}
 }
 
@@ -261,6 +264,15 @@ func (ws *webServer) command(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(500 * time.Millisecond)
 			ws.m.restart()
 		}()
+	case "log_level":
+		// Until the next start, which uses --verbosity again.
+		if !contains([]string{"info", "debug", "trace"}, req.Value) {
+			writeError(w, http.StatusBadRequest, errors.New("log_level: value must be one of info, debug, trace"))
+			return
+		}
+		level, _ := log.ParseLevel(req.Value)
+		log.SetLevel(level)
+		log.Infof("Web interface: log level %s", level)
 	case "wifi_restart":
 		go func() {
 			if err := runWifiRestart(); err != nil {
