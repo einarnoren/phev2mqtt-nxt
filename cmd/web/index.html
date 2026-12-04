@@ -259,6 +259,20 @@ function schedule(json) {
     : dayLabels[r.start] + "–" + dayLabels[r.end]) + " " + r.set).join("\n");
 }
 
+// remaining shows minutes left as "45 min (done 23:49)" or
+// "255 min (4 h 15 min, done 03:19)", the finish time counted from the last
+// update. The finish time is only an estimate.
+function remaining(min, since) {
+  if (min === undefined) return undefined;
+  const m = Number(min);
+  if (!(m > 0)) return m + " min";
+  const h = Math.floor(m / 60), r = m % 60;
+  const hours = h ? h + " h" + (r ? " " + r + " min" : "") + ", " : "";
+  const done = new Date((since ? new Date(since) : new Date()).getTime() + m * 60000)
+    .toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return m + " min (" + hours + "done " + done + ")";
+}
+
 // The status tiles, in groups. Values that only some setups publish
 // (extra_sensors) are left out when missing; the others show "–".
 function tileGroups(st) {
@@ -279,7 +293,7 @@ function tileGroups(st) {
       ["Battery", v("/battery/level") !== undefined ? v("/battery/level") + " %" : undefined],
       ["Charging", charging === "on" ? (type && type !== "none" && type !== "unknown" ? "yes, " + type : "yes")
         : charging === "off" ? "no" : undefined],
-      ["Charge remaining", v("/charge/remaining") !== undefined ? v("/charge/remaining") + " min" : undefined],
+      ["Charge remaining", remaining(v("/charge/remaining"), st.updated)],
       ["Plug", v("/charge/plug")],
       ...optional("Charge timer", v("/charge/timer")),
       ...optional("Waiting for timer", yesNo(v("/charge/timer_waiting"))),
