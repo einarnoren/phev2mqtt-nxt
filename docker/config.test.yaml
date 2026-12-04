@@ -1,0 +1,9 @@
+# Config for docker/compose.test.yml only: talks to the emulator, not a car.
+mqtt_server: "tcp://mosquitto:1883"
+address: "emulator:8080"
+extra_sensors: true
+climate_guard: true
+wifi_restart_time: 0s
+web_listen: ":8080"
+# Local testing only: no login on the web interface.
+web_auth: false

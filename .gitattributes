@@ -1,0 +1,4 @@
+# Keep Docker and shell files LF even when checked out on Windows.
+Dockerfile text eol=lf
+*.sh text eol=lf
+docker/** text eol=lf

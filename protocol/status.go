@@ -9,6 +9,7 @@ package protocol
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -21,6 +22,12 @@ const (
 	QuickChargePhaseRegister = 0x0c // ==5 while quick charging (CHAdeMO)
 	QuickChargeStateRegister = 0x0d // ==3 while quick charging (CHAdeMO)
 	FullChargeDaysRegister   = 0x0e // bit d set = "full charge" on day d (Sunday 0)
+	// ChargeTimerSetRegister holds the five charge timers of 2018+ cars
+	// (20 bytes), see chargeTimers.
+	ChargeTimerSetRegister = 0x04
+	// ClimateTimerSetRegister holds the five climate timers of 2018+ cars
+	// (16 bytes; one byte on 2014-2017 cars), see climateTimers.
+	ClimateTimerSetRegister  = 0x05
 	ChargeTimerProgRegister  = 0x18 // per-day charge windows, see chargeSchedule
 	ClimateTimerProgRegister = 0x19 // [state][per-day start hours][per-day start minutes]
 	ChargeTimerStateRegister = 0x1b // low nibble >= 2: the car's charge timer is on
@@ -83,6 +90,15 @@ func (t *StatusTracker) Update(register byte, data []byte) map[string]string {
 	case ChargeTimerProgRegister, FullChargeDaysRegister:
 		if s, ok := t.chargeSchedule(); ok {
 			out["/charge/timer_schedule"] = s
+		}
+	case ChargeTimerSetRegister:
+		if schedule, ok := chargeTimers(data); ok {
+			out["/charge/timer_schedule"] = schedule
+		}
+	case ClimateTimerSetRegister:
+		if schedule, on, ok := climateTimers(data); ok {
+			out["/climate/timer"] = onOff(on)
+			out["/climate/timer_schedule"] = schedule
 		}
 	case ClimateTimerProgRegister:
 		if len(data) >= 9 {
@@ -206,6 +222,101 @@ func climateSchedule(b []byte) string {
 		}
 	}
 	return mustJSON(days)
+}
+
+// chargeTimers decodes the five charge timers of 2018+ cars (register 0x04,
+// 20 bytes, four per timer) into a schedule like
+// {"mon":"06:10 full, 23:00 full","sat":"10:00-16:00, 23:00 full"} of the
+// timers that are switched on. Per timer:
+//
+//	byte 0: bit 0 charge until full (no end time), bits 1-7 days (Sunday first)
+//	byte 1: end time, hour in bits 3-7, minutes/10 in bits 0-2
+//	byte 2: start time, same layout
+//	byte 3: 1 on, 2 off, 3 not set
+//
+// Worked out from a 2019 Outlander against the timers on its screen.
+func chargeTimers(b []byte) (string, bool) {
+	if len(b) < 20 {
+		return "", false
+	}
+	days := map[string][]string{}
+	for i := 0; i < 5; i++ {
+		t := b[4*i : 4*i+4]
+		if t[3] != 1 {
+			continue
+		}
+		start, ok := packedTime(t[2])
+		if !ok {
+			continue
+		}
+		entry := start + " full"
+		if t[0]&1 == 0 {
+			end, ok := packedTime(t[1])
+			if !ok {
+				continue
+			}
+			entry = start + "-" + end
+		}
+		for d := 0; d < 7; d++ {
+			if t[0]>>(1+d)&1 != 0 {
+				days[dayNames[d]] = append(days[dayNames[d]], entry)
+			}
+		}
+	}
+	return joinDays(days), true
+}
+
+// packedTime formats a time byte of the 2018+ charge timers: hour in bits
+// 3-7, minutes/10 in bits 0-2.
+func packedTime(b byte) (string, bool) {
+	return scheduleTime(int(b>>3), int(b&7))
+}
+
+// joinDays gives {"mon":"06:10, 23:00"} as JSON, each day's entries sorted
+// by time.
+func joinDays(days map[string][]string) string {
+	out := map[string]string{}
+	for d, entries := range days {
+		sort.Strings(entries)
+		out[d] = strings.Join(entries, ", ")
+	}
+	return mustJSON(out)
+}
+
+// climateTimers decodes the five climate timers of 2018+ cars (register
+// 0x05, 16 bytes: one unknown byte, then three bytes per timer) into a
+// schedule like {"mon":"05:50 (20 min), 15:00 (20 min)"} of the timers that
+// are switched on, and whether any is. Each timer is a little-endian 24-bit
+// value; see protocol/README.md, "0x05 - Climate timer":
+// bits 0-1 duration (0=10 min, 1=20 min, 2=30 min), bits 2-8 days (Sunday
+// first), bits 9-11 minutes/10, bits 12-16 hour, bit 17 on, bit 18 off.
+// Checked against the screen of a 2019 Outlander (20 min timers).
+func climateTimers(b []byte) (string, bool, bool) {
+	if len(b) < 16 {
+		return "", false, false
+	}
+	days := map[string][]string{}
+	anyOn := false
+	for i := 0; i < 5; i++ {
+		o := 1 + 3*i
+		v := uint32(b[o]) | uint32(b[o+1])<<8 | uint32(b[o+2])<<16
+		if v>>17&1 == 0 {
+			continue
+		}
+		hour, min10 := int(v>>12&0x1f), int(v>>9&7)
+		if hour > 23 || min10 > 5 {
+			continue
+		}
+		anyOn = true
+		entry := fmt.Sprintf("%02d:%02d (%d min)", hour, min10*10, (int(v&3)+1)*10)
+		for d := 0; d < 7; d++ {
+			if v>>(2+d)&1 == 0 {
+				continue
+			}
+			days[dayNames[d]] = append(days[dayNames[d]], entry)
+		}
+	}
+	return joinDays(days), anyOn, true
 }
 
 // scheduleField unpacks seven little-endian bit fields of width bits from

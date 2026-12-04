@@ -1,0 +1,24 @@
+# Local test setup: a fake car (the built-in emulator), a throwaway MQTT
+# broker and the gateway with its web interface on http://localhost:8080.
+# Run from the repo root:
+#   docker compose -f docker/compose.test.yml up --build
+# Stop with Ctrl+C, then: docker compose -f docker/compose.test.yml down
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    command: mosquitto -c /mosquitto-no-auth.conf
+
+  emulator:
+    build: ..
+    image: phev2mqtt:test
+    entrypoint: ["/usr/local/bin/phev2mqtt", "--config=/dev/null"]
+    command: ["emulator", "--address", ":8080", "--mqtt_server", "tcp://mosquitto:1883"]
+    depends_on: [mosquitto]
+
+  phev2mqtt:
+    image: phev2mqtt:test
+    depends_on: [mosquitto, emulator]
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config.test.yaml:/config/config.yaml:ro

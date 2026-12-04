@@ -1,0 +1,13 @@
+services:
+  phev2mqtt:
+    image: phev2mqtt:local
+    container_name: phev2mqtt
+    # Host networking: the container uses the host's WiFi link to the car
+    # (192.168.8.47) and the wired network for MQTT and the web interface.
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Oslo
+    volumes:
+      - /opt/phev2mqtt/config:/config
+      - /opt/phev2mqtt/data:/data

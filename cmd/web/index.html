@@ -49,6 +49,8 @@ section { background: var(--card); border: 1px solid var(--line); border-radius:
 .tile { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .tile .k { font-size: .8rem; color: var(--muted); }
 .tile .v { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
+.tile.wide { grid-column: 1 / -1; }
+.tile.wide .v { font-size: 1rem; white-space: pre-line; }
 #tiles h3:first-child { margin-top: 0; }
 .status-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 12px; }
 .status-head h2 { margin: 0; }
@@ -234,6 +236,29 @@ function carClock(offset) {
   return t + ", " + d + (s > 0 ? " ahead" : " behind");
 }
 
+const dayOrder = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+// schedule shows a timer programme from extra_sensors, JSON such as
+// {"mon":"22:30-06:00","tue":"22:30-06:00 full"}, one line per run of
+// consecutive days with the same setting: "Mon–Fri 22:30-06:00".
+function schedule(json) {
+  if (json === undefined) return undefined;
+  let days;
+  try { days = JSON.parse(json); } catch { return undefined; }
+  const runs = [];
+  dayOrder.forEach((d, i) => {
+    const set = days[d];
+    if (!set) return;
+    const last = runs[runs.length - 1];
+    if (last && last.set === set && last.end === i - 1) last.end = i;
+    else runs.push({ set, start: i, end: i });
+  });
+  if (!runs.length) return "none set";
+  return runs.map((r) => (r.start === r.end ? dayLabels[r.start]
+    : dayLabels[r.start] + "–" + dayLabels[r.end]) + " " + r.set).join("\n");
+}
+
 // The status tiles, in groups. Values that only some setups publish
 // (extra_sensors) are left out when missing; the others show "–".
 function tileGroups(st) {
@@ -244,7 +269,8 @@ function tileGroups(st) {
     const hit = known.filter((k) => v(prefix + k) === on).map((k) => map[k]);
     return hit.length ? hit.join(", ") : none;
   };
-  const optional = (k, value) => value === undefined ? [] : [[k, value]];
+  const optional = (k, value, cls) => value === undefined ? [] : [[k, value, cls]];
+  const yesNo = (x) => x === "on" ? "yes" : x === "off" ? "no" : x;
   const locked = v("/door/locked");
   const charging = v("/charge/charging");
   const type = v("/charge/type");
@@ -255,6 +281,9 @@ function tileGroups(st) {
         : charging === "off" ? "no" : undefined],
       ["Charge remaining", v("/charge/remaining") !== undefined ? v("/charge/remaining") + " min" : undefined],
       ["Plug", v("/charge/plug")],
+      ...optional("Charge timer", v("/charge/timer")),
+      ...optional("Waiting for timer", yesNo(v("/charge/timer_waiting"))),
+      ...optional("Charge schedule", schedule(v("/charge/timer_schedule")), "wide"),
     ]],
     ["Car", [
       ...optional("Ignition", v("/power/switch")),
@@ -263,6 +292,8 @@ function tileGroups(st) {
       ["Locked", locked === "closed" ? "locked" : locked === "open" ? "unlocked" : undefined],
       ["Doors open", list(doors, "/door/", "open", "all closed")],
       ["Lights on", list(lights, "/lights/", "on")],
+      ...optional("Climate timer", v("/climate/timer")),
+      ...optional("Climate schedule", schedule(v("/climate/timer_schedule")), "wide"),
     ]],
     ["Connection", [
       ["Last update", st.updated ? ago(st.updated) : undefined],
@@ -313,9 +344,9 @@ function render(st) {
   $("tiles").replaceChildren(...tileGroups(st).flatMap(([title, items]) => {
     const h = document.createElement("h3"); h.textContent = title;
     const g = document.createElement("div"); g.className = "tiles";
-    g.append(...items.map(([k, v]) => {
+    g.append(...items.map(([k, v, cls]) => {
       const t = document.createElement("div");
-      t.className = "tile";
+      t.className = cls ? "tile " + cls : "tile";
       const a = document.createElement("div"); a.className = "k"; a.textContent = k;
       const b = document.createElement("div"); b.className = "v"; b.textContent = v === undefined ? "–" : v;
       t.append(a, b);

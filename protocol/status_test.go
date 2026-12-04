@@ -114,6 +114,42 @@ func TestStatusTrackerSchedules(t *testing.T) {
 	}
 }
 
+func TestStatusTrackerClimateTimersMY18(t *testing.T) {
+	// Register 0x05 from a 2019 Outlander: timers 1 and 2 on (Mon-Fri 05:50
+	// and 15:00), timers 3-5 off.
+	tr := &StatusTracker{}
+	got := tr.Update(0x05, mustHex(t, "02f95a02f9f00205c104fda90481e604"))
+	want := `{"fri":"05:50 (20 min), 15:00 (20 min)","mon":"05:50 (20 min), 15:00 (20 min)",` +
+		`"thu":"05:50 (20 min), 15:00 (20 min)","tue":"05:50 (20 min), 15:00 (20 min)",` +
+		`"wed":"05:50 (20 min), 15:00 (20 min)"}`
+	if got["/climate/timer"] != "on" || got["/climate/timer_schedule"] != want {
+		t.Errorf("climate timers = %v", got)
+	}
+	// 2014-2017 cars send one byte in 0x05: nothing to decode.
+	if got := tr.Update(0x05, []byte{0x01}); len(got) != 0 {
+		t.Errorf("one-byte 0x05 published %v", got)
+	}
+}
+
+func TestStatusTrackerChargeTimersMY18(t *testing.T) {
+	// Register 0x04 from a 2019 Outlander. Its screen: daily 23:00 full
+	// charge (on), Mon-Fri 06:10 full charge (on), Sat Sun 10:00-16:00 (on),
+	// Sat Sun 23:00 full charge (off), fifth timer not set.
+	tr := &StatusTracker{}
+	got := tr.Update(0x04, mustHex(t, "ff30b8017d403101828050018350b80200ffff03"))
+	want := `{"fri":"06:10 full, 23:00 full","mon":"06:10 full, 23:00 full",` +
+		`"sat":"10:00-16:00, 23:00 full","sun":"10:00-16:00, 23:00 full",` +
+		`"thu":"06:10 full, 23:00 full","tue":"06:10 full, 23:00 full",` +
+		`"wed":"06:10 full, 23:00 full"}`
+	if got["/charge/timer_schedule"] != want {
+		t.Errorf("charge timers = %v", got)
+	}
+	// 2014-2017 cars send one byte in 0x04: nothing to decode.
+	if got := tr.Update(0x04, []byte{0x01}); len(got) != 0 {
+		t.Errorf("one-byte 0x04 published %v", got)
+	}
+}
+
 func TestStatusTrackerFullDaysBeforeSchedule(t *testing.T) {
 	tr := &StatusTracker{}
 	if got := tr.Update(0x0e, []byte{0x02}); len(got) != 0 {

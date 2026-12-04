@@ -1,0 +1,30 @@
+# phev2mqtt configuration (keys are the flags of `phev2mqtt client mqtt`).
+# Copy to /opt/phev2mqtt/config/config.yaml on the Docker host.
+# After a change: docker restart phev2mqtt
+
+# MQTT broker.
+mqtt_server: "tcp://10.0.2.220:1883"
+mqtt_username: ""
+mqtt_password: ""
+# mqtt_topic_prefix: phev
+
+# Home Assistant MQTT discovery (on by default).
+# ha_discovery: true
+# ha_device_name: "Outlander"
+
+# The car's own WiFi always serves this address.
+# address: "192.168.8.46:8080"
+
+# How often to ask the car for a full status update.
+# A longer interval is gentler on the 12V battery.
+# update_interval: 5m
+
+# WiFi to the car is handled by the host, not by phev2mqtt.
+wifi_restart_time: 0s
+# Publish the car WiFi link state and signal to MQTT (phev/wifi/...).
+# Reconnecting it needs NetworkManager, which DietPi does not use.
+# wifi_interface: wlan0
+
+# Web interface, e.g. http://<host>:8080
+web_listen: ":8080"
+web_password: "change-me-to-something-long"
