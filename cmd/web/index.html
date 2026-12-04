@@ -50,6 +50,7 @@ section { background: var(--card); border: 1px solid var(--line); border-radius:
 .tile .k { font-size: .8rem; color: var(--muted); }
 .tile .v { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
 .tile.wide { grid-column: 1 / -1; }
+.tile .sub { font-size: .8rem; color: var(--muted); margin-top: 2px; }
 .tile.wide .v { font-size: 1rem; white-space: pre-line; }
 #tiles h3:first-child { margin-top: 0; }
 .status-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 12px; }
@@ -259,18 +260,18 @@ function schedule(json) {
     : dayLabels[r.start] + "–" + dayLabels[r.end]) + " " + r.set).join("\n");
 }
 
-// remaining shows minutes left as "45 min (done 23:49)" or
-// "255 min (4 h 15 min, done 03:19)", the finish time counted from the last
-// update. The finish time is only an estimate.
+// remaining shows minutes left as "255 min" with a smaller line under it,
+// "4 h 15 min · done 03:19", the finish time counted from the last update.
+// The finish time is only an estimate.
 function remaining(min, since) {
   if (min === undefined) return undefined;
   const m = Number(min);
-  if (!(m > 0)) return m + " min";
+  if (!(m > 0)) return { main: m + " min" };
   const h = Math.floor(m / 60), r = m % 60;
-  const hours = h ? h + " h" + (r ? " " + r + " min" : "") + ", " : "";
+  const hours = h ? h + " h" + (r ? " " + r + " min" : "") + " · " : "";
   const done = new Date((since ? new Date(since) : new Date()).getTime() + m * 60000)
     .toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  return m + " min (" + hours + "done " + done + ")";
+  return { main: m + " min", sub: hours + "done " + done };
 }
 
 // The status tiles, in groups. Values that only some setups publish
@@ -362,8 +363,13 @@ function render(st) {
       const t = document.createElement("div");
       t.className = cls ? "tile " + cls : "tile";
       const a = document.createElement("div"); a.className = "k"; a.textContent = k;
-      const b = document.createElement("div"); b.className = "v"; b.textContent = v === undefined ? "–" : v;
+      const b = document.createElement("div"); b.className = "v";
+      b.textContent = v === undefined ? "–" : typeof v === "object" ? v.main : v;
       t.append(a, b);
+      if (v && v.sub) {
+        const c = document.createElement("div"); c.className = "sub"; c.textContent = v.sub;
+        t.append(c);
+      }
       return t;
     }));
     return [h, g];
