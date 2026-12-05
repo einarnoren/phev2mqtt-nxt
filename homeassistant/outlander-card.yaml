@@ -1,0 +1,110 @@
+# Dashboard card for phev2mqtt, built-in HA cards only.
+# Assumes the car's device in HA is renamed "Outlander" with its entity IDs
+# (sensor.outlander_battery, ...). Add it with: Edit dashboard, Add card,
+# Manual, then paste this file. Needs extra_sensors for the timer schedules.
+type: vertical-stack
+cards:
+  - type: horizontal-stack
+    cards:
+      - type: gauge
+        entity: sensor.outlander_battery
+        name: Battery
+        min: 0
+        max: 100
+        severity:
+          red: 0
+          yellow: 20
+          green: 50
+      - type: glance
+        columns: 2
+        show_state: true
+        entities:
+          - entity: binary_sensor.outlander_charging
+            name: Charging
+          - entity: binary_sensor.outlander_charger_connected
+            name: Plug
+          - entity: binary_sensor.outlander_locked
+            name: Lock
+          - entity: binary_sensor.outlander_connection
+            name: Car link
+
+  - type: markdown
+    content: |-
+      {%- set m = states('sensor.outlander_charge_remaining') | int(0) -%}
+      {%- if is_state('binary_sensor.outlander_charging', 'on') and m > 0 -%}
+      **Charging**: {{ m }} min ({% if m >= 60 %}{{ m // 60 }} h{% if m % 60 %} {{ m % 60 }} min{% endif %}, {% endif %}done {{ (now() + timedelta(minutes=m)).strftime('%H:%M') }})
+      {%- elif is_state('binary_sensor.outlander_charger_connected', 'on') -%}
+      **Plugged in**, not charging{% if is_state('binary_sensor.outlander_waiting_for_car_charge_timer', 'on') %}: waiting for the charge timer{% endif %}
+      {%- else -%}
+      **Not plugged in**
+      {%- endif %}
+
+      {% macro schedule(entity) -%}
+      {%- set order = ['mon','tue','wed','thu','fri','sat','sun'] -%}
+      {%- set labels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] -%}
+      {%- set ns = namespace(runs=[], cur=none, start=0, end=0) -%}
+      {%- for d in order -%}
+        {%- set v = state_attr(entity, d) -%}
+        {%- if v and v == ns.cur and ns.end == loop.index0 - 1 -%}
+          {%- set ns.end = loop.index0 -%}
+        {%- else -%}
+          {%- if ns.cur -%}{%- set ns.runs = ns.runs + [[ns.start, ns.end, ns.cur]] -%}{%- endif -%}
+          {%- set ns.cur = v -%}{%- set ns.start = loop.index0 -%}{%- set ns.end = loop.index0 -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {%- if ns.cur -%}{%- set ns.runs = ns.runs + [[ns.start, ns.end, ns.cur]] -%}{%- endif -%}
+      {%- if ns.runs | count == 0 %}none set{% endif -%}
+      {%- for r in ns.runs %}
+      - {{ labels[r[0]] }}{% if r[1] > r[0] %}–{{ labels[r[1]] }}{% endif %}: {{ r[2] }}
+      {%- endfor -%}
+      {%- endmacro %}
+
+      **Charge timer** ({{ states('binary_sensor.outlander_car_charge_timer') }})
+      {{ schedule('binary_sensor.outlander_car_charge_timer') }}
+
+      **Climate timer** ({{ states('binary_sensor.outlander_car_climate_timer') }})
+      {{ schedule('binary_sensor.outlander_car_climate_timer') }}
+
+  - type: horizontal-stack
+    cards:
+      - type: button
+        entity: switch.outlander_heat
+        name: Heat
+        icon: mdi:car-seat-heater
+        tap_action:
+          action: toggle
+          confirmation:
+            text: Start the heater?
+      - type: button
+        entity: switch.outlander_windscreen
+        name: Windscreen
+        icon: mdi:car-defrost-front
+        tap_action:
+          action: toggle
+          confirmation:
+            text: Start the windscreen defroster?
+      - type: button
+        entity: switch.outlander_cool
+        name: Cool
+        icon: mdi:snowflake
+        tap_action:
+          action: toggle
+          confirmation:
+            text: Start the cooler?
+      - type: button
+        entity: switch.outlander_disable_charge_timer
+        name: Charge now
+        icon: mdi:ev-plug-type2
+        tap_action:
+          action: toggle
+          confirmation:
+            text: Cancel the charge timer and charge now?
+      - type: button
+        entity: button.outlander_refresh
+        name: Refresh
+        icon: mdi:refresh
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.outlander_refresh
