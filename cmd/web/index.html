@@ -89,7 +89,12 @@ input, select {
 #log .warning { color: var(--warn); } #log .error, #log .fatal, #log .panic { color: var(--bad); }
 #log .debug, #log .trace { color: var(--muted); }
 #log.errors-only > :not(.error):not(.fatal):not(.panic) { display: none; }
-#raw summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; }
+#raw summary { cursor: pointer; display: flex; align-items: center; gap: 8px; list-style: none; }
+#raw summary::-webkit-details-marker { display: none; }
+#raw .toggle { margin-left: auto; border: 1px solid var(--line); background: var(--pill); color: var(--text); border-radius: 6px; padding: 4px 10px; font-size: .85rem; white-space: nowrap; }
+#raw .toggle::after { content: "Show \25BE"; }
+#raw[open] .toggle::after { content: "Hide \25B4"; }
+#raw summary:hover .toggle { border-color: var(--accent); }
 #raw summary h2 { margin: 0; }
 #raw table { width: 100%; border-collapse: collapse; margin-top: 10px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
 #raw th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding: 4px 8px; }
@@ -187,7 +192,7 @@ input, select {
 
   <section>
     <details id="raw">
-      <summary><h2>Raw registers</h2><span class="muted">what the car sends, byte by byte; blue = changed in the last minute</span></summary>
+      <summary><h2>Raw registers</h2><span class="muted">what the car sends, byte by byte; blue = changed in the last minute</span><span class="toggle"></span></summary>
       <table>
         <thead><tr><th>Register</th><th>Bytes</th><th>Value (hex)</th><th>Changed</th></tr></thead>
         <tbody id="raw-rows"></tbody>
