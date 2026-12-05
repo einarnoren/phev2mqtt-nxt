@@ -1,9 +1,12 @@
 # Dashboard card for phev2mqtt, built-in HA cards only.
 # Assumes the car's device in HA is renamed "Outlander" with its entity IDs
 # (sensor.outlander_battery, ...). Add it with: Edit dashboard, Add card,
-# Manual, then paste this file. Needs extra_sensors for the timer schedules.
+# Manual, then paste this file. The timer schedules, ignition, charge type
+# and warnings need extra_sensors; the last command result needs
+# climate_guard or extra_commands.
 type: vertical-stack
 cards:
+  # Battery and the most important states.
   - type: horizontal-stack
     cards:
       - type: gauge
@@ -28,15 +31,35 @@ cards:
           - entity: binary_sensor.outlander_connection
             name: Car link
 
+  # Charging, warnings, last command and the car's own timers.
   - type: markdown
     content: |-
       {%- set m = states('sensor.outlander_charge_remaining') | int(0) -%}
-      {%- if is_state('binary_sensor.outlander_charging', 'on') and m > 0 -%}
-      **Charging**: {{ m }} min ({% if m >= 60 %}{{ m // 60 }} h{% if m % 60 %} {{ m % 60 }} min{% endif %}, {% endif %}done {{ (now() + timedelta(minutes=m)).strftime('%H:%M') }})
+      {%- if is_state('binary_sensor.outlander_charging', 'on') -%}
+      **Charging**
+
+      Until full: {% if m > 0 %}{{ m }} min ({% if m >= 60 %}{{ m // 60 }} h{% if m % 60 %} {{ m % 60 }} min{% endif %}, {% endif %}done {{ (now() + timedelta(minutes=m)).strftime('%H:%M') }}){% else %}not reported by the car right now{% endif %}
       {%- elif is_state('binary_sensor.outlander_charger_connected', 'on') -%}
       **Plugged in**, not charging{% if is_state('binary_sensor.outlander_waiting_for_car_charge_timer', 'on') %}: waiting for the charge timer{% endif %}
       {%- else -%}
       **Not plugged in**
+      {%- endif %}
+      {%- if is_state('binary_sensor.outlander_scheduled_charge_failed', 'on') %}
+
+      **Warning:** the scheduled charge failed.
+      {%- endif %}
+      {%- if is_state('binary_sensor.outlander_battery_too_cold', 'on') %}
+
+      **Warning:** the battery is too cold, the car wants the cable.
+      {%- endif %}
+      {%- if is_state('binary_sensor.outlander_ev_ecu_error', 'on') %}
+
+      **Warning:** EV-ECU communication error.
+      {%- endif %}
+      {%- set r = states('sensor.outlander_last_command_result') %}
+      {%- if r not in ['unknown', 'unavailable', ''] %}
+
+      Last command: {{ r }}
       {%- endif %}
 
       {% macro schedule(entity) -%}
@@ -65,6 +88,34 @@ cards:
       **Climate timer** ({{ states('binary_sensor.outlander_car_climate_timer') }})
       {{ schedule('binary_sensor.outlander_car_climate_timer') }}
 
+  # Doors and lights.
+  - type: glance
+    title: Doors and lights
+    columns: 5
+    show_state: true
+    entities:
+      - entity: binary_sensor.outlander_driver_door
+        name: Driver
+      - entity: binary_sensor.outlander_front_passenger_door
+        name: Passenger
+      - entity: binary_sensor.outlander_rear_left_door
+        name: Rear left
+      - entity: binary_sensor.outlander_rear_right_door
+        name: Rear right
+      - entity: binary_sensor.outlander_boot
+        name: Boot
+      - entity: binary_sensor.outlander_bonnet
+        name: Bonnet
+      - entity: light.outlander_head_lights
+        name: Headlights
+      - entity: light.outlander_park_lights
+        name: Parking
+      - entity: binary_sensor.outlander_interior_lights
+        name: Interior
+      - entity: binary_sensor.outlander_hazard_lights
+        name: Hazard
+
+  # Climate controls.
   - type: horizontal-stack
     cards:
       - type: button
@@ -92,6 +143,31 @@ cards:
           confirmation:
             text: Start the cooler?
       - type: button
+        entity: select.outlander_climate_state
+        name: Climate off
+        icon: mdi:fan-off
+        show_state: false
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.outlander_climate_state
+          data:
+            option: "off"
+      - type: button
+        entity: button.outlander_clear_climate_terminated
+        name: Clear terminated
+        icon: mdi:fan-alert
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.outlander_clear_climate_terminated
+
+  # Charging and lights controls.
+  - type: horizontal-stack
+    cards:
+      - type: button
         entity: switch.outlander_disable_charge_timer
         name: Charge now
         icon: mdi:ev-plug-type2
@@ -99,6 +175,16 @@ cards:
           action: toggle
           confirmation:
             text: Cancel the charge timer and charge now?
+      - type: button
+        entity: light.outlander_head_lights
+        name: Headlights
+        tap_action:
+          action: toggle
+      - type: button
+        entity: light.outlander_park_lights
+        name: Parking lights
+        tap_action:
+          action: toggle
       - type: button
         entity: button.outlander_refresh
         name: Refresh
@@ -108,3 +194,39 @@ cards:
           perform_action: button.press
           target:
             entity_id: button.outlander_refresh
+
+  # Car details.
+  - type: entities
+    title: Car
+    entities:
+      - entity: sensor.outlander_ignition
+        name: Ignition
+      - entity: select.outlander_climate_state
+        name: Climate
+      - entity: sensor.outlander_charge_type
+        name: Charge type
+      - entity: sensor.outlander_car_clock
+        name: Car clock
+      - entity: binary_sensor.outlander_car_screen_in_use
+        name: Car screen in use
+
+  # Connection and maintenance.
+  - type: entities
+    title: Connection
+    entities:
+      - entity: binary_sensor.outlander_gateway
+        name: Gateway
+      - entity: binary_sensor.outlander_wifi
+        name: Car WiFi
+      - entity: sensor.outlander_wifi_signal
+        name: WiFi signal
+      - entity: sensor.outlander_last_connected
+        name: Last connected
+      - entity: sensor.outlander_last_disconnected
+        name: Last disconnected
+      - entity: button.outlander_reconnect_to_car
+        name: Reconnect to car
+      - entity: button.outlander_restart_wifi
+        name: Restart WiFi
+      - entity: button.outlander_restart_gateway
+        name: Restart phev2mqtt
