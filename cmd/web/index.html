@@ -330,6 +330,8 @@ function tileGroups(st) {
       ["Locked", locked === "closed" ? "locked" : locked === "open" ? "unlocked" : undefined],
       ["Doors open", list(doors, "/door/", "open", "all closed")],
       ["Lights on", list(lights, "/lights/", "on")],
+      ...optional("Climate mode", v("/climate/mode") === undefined ? undefined :
+        v("/climate/mode") + (v("/climate/mode_duration") ? ", " + v("/climate/mode_duration") + " min" : "")),
       ...optional("Climate timer", v("/climate/timer")),
       ...optional("Climate schedule", schedule(v("/climate/timer_schedule")), "wide"),
     ]],
@@ -402,7 +404,9 @@ function render(st) {
   const car = $("pill-car");
   // available: what phev/available says, i.e. connected with data.
   car.textContent = "Car: " + (!st.enabled ? "disabled" : st.available ? "connected" :
-    st.car_connected ? "connected, no data" : "not connected");
+    st.car_connected ? "connected, no data" :
+    // The car turns its WiFi off while it is switched on (seen on a 2019 Outlander).
+    st.values["/power/switch"] === "on" ? "not connected (car switched on)" : "not connected");
   car.className = "pill " + (st.available ? "ok" : st.enabled && !st.car_connected ? "bad" : "warn");
   const mq = $("pill-mqtt");
   mq.textContent = "MQTT: " + (!st.mqtt_server ? "not set up" : st.mqtt_connected ? "connected" : "not connected");

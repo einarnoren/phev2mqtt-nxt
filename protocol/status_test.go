@@ -59,7 +59,12 @@ func TestStatusTrackerSingleRegisters(t *testing.T) {
 		{"power acc", false, 0x1a, "0300", map[string]string{"/power/switch": "acc"}},
 		// phev-remote-plus LogicTest: 0x1a=0400 is ignition ON.
 		{"power on", false, 0x1a, "0400", map[string]string{"/power/switch": "on"}},
+		{"power on MY18", false, 0x1a, "0500020000", map[string]string{"/power/switch": "on"}},
 		{"power unknown", false, 0x1a, "07", map[string]string{"/power/switch": "unknown"}},
+		{"climate mode heat 20", false, 0x1c, "12", map[string]string{"/climate/mode": "heat", "/climate/mode_duration": "20"}},
+		{"climate mode windscreen 20", false, 0x1c, "13", map[string]string{"/climate/mode": "windscreen", "/climate/mode_duration": "20"}},
+		{"climate mode cool 10", false, 0x1c, "01", map[string]string{"/climate/mode": "cool", "/climate/mode_duration": "10"}},
+		{"climate mode unset", false, 0x1c, "30", map[string]string{}},
 		{"battery too cold", false, 0x1d, "5a030000", map[string]string{"/battery/too_cold": "on"}},
 		{"battery fine", false, 0x1d, "5a000100", map[string]string{"/battery/too_cold": "off"}},
 		{"battery heater MY14", true, 0x02, "00010000", map[string]string{"/battery/heater": "on"}},

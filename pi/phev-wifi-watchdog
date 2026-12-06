@@ -9,6 +9,7 @@
 #   4-6: wpa_cli reconfigure (re-reads the WiFi config)
 #   7:   restart the interface (ifdown/ifup), then start over
 # When the car is away (its network not in range), it does nothing.
+# If wpa_supplicant is not running at all, it restarts the interface.
 # Only the car's WiFi interface is touched; eth0 and Tailscale are not.
 # Log: journalctl -t phev-wifi-watchdog
 
@@ -20,6 +21,22 @@ STATE=${STATE:-/run/phev-wifi-watchdog.count}
 log() { logger -t phev-wifi-watchdog "$*"; }
 wpa() { wpa_cli -i "$IFACE" "$@" >/dev/null 2>&1; }
 
+fails=$(cat "$STATE" 2>/dev/null || echo 0)
+
+# wpa_supplicant itself not running (no control socket): nothing below can
+# work, so bring the interface up again, which starts wpa_supplicant.
+if ! wpa_cli -i "$IFACE" ping 2>/dev/null | grep -q PONG; then
+	fails=$((fails + 1))
+	echo "$fails" >"$STATE"
+	log "wpa_supplicant is not running for $IFACE (try $fails): restarting $IFACE"
+	ifdown --force "$IFACE" >/dev/null 2>&1
+	ip addr flush dev "$IFACE" 2>/dev/null
+	if ! ifup "$IFACE" >/dev/null 2>&1; then
+		log "ifup $IFACE failed; see: journalctl -u ifup@$IFACE"
+	fi
+	exit 0
+fi
+
 # wpa_supplicant's network id for the car (DietPi WiFi slot).
 net_id=$(wpa_cli -i "$IFACE" list_networks 2>/dev/null |
 	awk -F'\t' -v p="$SSID_PREFIX" 'NR > 1 && index($2, p) == 1 { print $1; exit }')
@@ -28,7 +45,6 @@ if [ -z "$net_id" ]; then
 	exit 0
 fi
 
-fails=$(cat "$STATE" 2>/dev/null || echo 0)
 connected=no
 iw dev "$IFACE" link 2>/dev/null | grep -q '^Connected' && connected=yes
 

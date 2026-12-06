@@ -64,6 +64,18 @@ func (t *StatusTracker) Update(register byte, data []byte) map[string]string {
 	out := map[string]string{}
 
 	switch register {
+	case ACModeRegister:
+		// The climate mode and duration the car is set to, which a 2019
+		// Outlander also uses for its climate timers: low nibble 1 cool,
+		// 2 heat, 3 windscreen; high nibble 0/1/2 = 10/20/30 minutes.
+		if len(data) == 1 {
+			if mode, ok := climateModes[data[0]&0x0f]; ok {
+				out["/climate/mode"] = mode
+			}
+			if d := data[0] >> 4; d <= 2 {
+				out["/climate/mode_duration"] = fmt.Sprintf("%d", (int(d)+1)*10)
+			}
+		}
 	case ACOperStatusRegister:
 		if len(data) >= 1 {
 			out["/power/switch"] = powerSwitch(data[0])
@@ -142,6 +154,8 @@ func onOff(b bool) string {
 	return "off"
 }
 
+var climateModes = map[byte]string{1: "cool", 2: "heat", 3: "windscreen"}
+
 func powerSwitch(b byte) string {
 	switch b {
 	case 0:
@@ -149,6 +163,9 @@ func powerSwitch(b byte) string {
 	case 3:
 		return "acc"
 	case 4:
+		return "on"
+	case 5:
+		// A 2019 Outlander sends 5 when switched on to drive.
 		return "on"
 	}
 	return "unknown"

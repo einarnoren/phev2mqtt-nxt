@@ -56,6 +56,10 @@ cards:
 
       **Warning:** EV-ECU communication error.
       {%- endif %}
+      {%- if is_state('binary_sensor.outlander_connection', 'off') and is_state('sensor.outlander_ignition', 'on') %}
+
+      The car is switched on, and its WiFi is off until it is switched off again.
+      {%- endif %}
       {%- set r = states('sensor.outlander_last_command_result') %}
       {%- if r not in ['unknown', 'unavailable', ''] %}
 
@@ -85,7 +89,7 @@ cards:
       **Charge timer** ({{ states('binary_sensor.outlander_car_charge_timer') }})
       {{ schedule('binary_sensor.outlander_car_charge_timer') }}
 
-      **Climate timer** ({{ states('binary_sensor.outlander_car_climate_timer') }})
+      **Climate timer** ({{ states('binary_sensor.outlander_car_climate_timer') }}{% if states('sensor.outlander_climate_mode') not in ['unknown', 'unavailable'] %}, {{ states('sensor.outlander_climate_mode') }} {{ states('sensor.outlander_climate_mode_duration') }} min{% endif %})
       {{ schedule('binary_sensor.outlander_car_climate_timer') }}
 
   # Doors and lights.
