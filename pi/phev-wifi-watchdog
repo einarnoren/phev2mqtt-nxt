@@ -19,6 +19,19 @@ CAR_IP=${CAR_IP:-192.168.8.46}
 STATE=${STATE:-/run/phev-wifi-watchdog.count}
 
 log() { logger -t phev-wifi-watchdog "$*"; }
+
+# restart_iface takes the interface down and up again (which also restarts
+# wpa_supplicant), logging ifup's own output if anything goes wrong.
+restart_iface() {
+	ifdown --force "$IFACE" >/dev/null 2>&1
+	ip addr flush dev "$IFACE" 2>/dev/null
+	out=$(ifup "$IFACE" 2>&1) || log "ifup $IFACE failed: $(echo "$out" | tr '\n' ' ')"
+	sleep 3
+	if ! wpa_cli -i "$IFACE" ping 2>/dev/null | grep -q PONG; then
+		log "wpa_supplicant did not start after restarting $IFACE; trying ifup once more"
+		out=$(ifup "$IFACE" 2>&1) || log "ifup $IFACE failed again: $(echo "$out" | tr '\n' ' ')"
+	fi
+}
 wpa() { wpa_cli -i "$IFACE" "$@" >/dev/null 2>&1; }
 
 fails=$(cat "$STATE" 2>/dev/null || echo 0)
@@ -29,11 +42,7 @@ if ! wpa_cli -i "$IFACE" ping 2>/dev/null | grep -q PONG; then
 	fails=$((fails + 1))
 	echo "$fails" >"$STATE"
 	log "wpa_supplicant is not running for $IFACE (try $fails): restarting $IFACE"
-	ifdown --force "$IFACE" >/dev/null 2>&1
-	ip addr flush dev "$IFACE" 2>/dev/null
-	if ! ifup "$IFACE" >/dev/null 2>&1; then
-		log "ifup $IFACE failed; see: journalctl -u ifup@$IFACE"
-	fi
+	restart_iface
 	exit 0
 fi
 
@@ -77,9 +86,7 @@ elif [ "$fails" -le 6 ]; then
 	wpa reconfigure
 else
 	log "still not connected (try $fails): restarting $IFACE"
-	ifdown --force "$IFACE" >/dev/null 2>&1
-	ip addr flush dev "$IFACE" 2>/dev/null
-	ifup "$IFACE" >/dev/null 2>&1
+	restart_iface
 	echo 0 >"$STATE"
 fi
 exit 0
