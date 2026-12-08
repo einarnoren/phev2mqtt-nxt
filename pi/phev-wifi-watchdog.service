@@ -5,3 +5,8 @@ After=network.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/phev-wifi-watchdog
+# When the watchdog restarts wlan0, ifup starts wpa_supplicant as a child of
+# this service. With the default KillMode=control-group, systemd kills every
+# process of a oneshot service when it finishes, wpa_supplicant included,
+# which drops the car's WiFi seconds after it came up. Only stop the script.
+KillMode=process

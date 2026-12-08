@@ -78,9 +78,10 @@ if [ "$connected" = yes ]; then
 	wpa reassociate
 elif [ "$fails" -le 3 ]; then
 	log "car in range but not connected (try $fails): clearing back-off"
+	# Re-enabling the network clears the back-off and starts a new attempt
+	# by itself; a reassociate on top would tear that attempt down again.
 	wpa disable_network "$net_id"
 	wpa enable_network "$net_id"
-	wpa reassociate
 elif [ "$fails" -le 6 ]; then
 	log "still not connected (try $fails): reconfiguring wpa_supplicant"
 	wpa reconfigure
